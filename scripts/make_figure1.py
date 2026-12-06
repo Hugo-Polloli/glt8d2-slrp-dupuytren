@@ -54,20 +54,33 @@ def main() -> None:
     comm = al.loc["12_104021466_C_T"]
     lum = al.loc["12_91104254_G_A"]
 
+    def ivw2(row, c1, c2):
+        b1, s1 = float(row[f"b_{c1}"]), float(row[f"se_{c1}"])
+        b2, s2 = float(row[f"b_{c2}"]), float(row[f"se_{c2}"])
+        w1, w2 = 1.0 / (s1 * s1), 1.0 / (s2 * s2)
+        bm = (w1 * b1 + w2 * b2) / (w1 + w2)
+        sm = np.sqrt(1.0 / (w1 + w2))
+        from scipy import stats as _st
+        pm = float(2.0 * _st.norm.sf(abs(bm / sm)))
+        return bm, sm, pm
+
+    y24c_fm = ivw2(y24c, "DUP_FinnGenR12", "DUP_MVP_EUR")
+    comm_fm = ivw2(comm, "DUP_FinnGenR12", "DUP_MVP_EUR")
+
     rows = [
         ("GLT8D2 Y24C (rs117801489, EAF 1.6-4.0%)", None, None, None, "header", None),
-        ("Riesmeijer 2024 (DD)", y24c["b_DUP_Riesmeijer"], y24c["se_DUP_Riesmeijer"], y24c["p_DUP_Riesmeijer"], "cohort", C_VERMILION),
+        ("Riesmeijer 2024 (incl. FG R6)", y24c["b_DUP_Riesmeijer"], y24c["se_DUP_Riesmeijer"], y24c["p_DUP_Riesmeijer"], "cohort", C_VERMILION),
         ("FinnGen R12 (DD)", y24c["b_DUP_FinnGenR12"], y24c["se_DUP_FinnGenR12"], y24c["p_DUP_FinnGenR12"], "cohort", C_VERMILION),
         ("MVP EUR (DD)", y24c["b_DUP_MVP_EUR"], y24c["se_DUP_MVP_EUR"], y24c["p_DUP_MVP_EUR"], "cohort", C_VERMILION),
-        ("3-Cohort Meta (DD)", y24c["b_DUP_Meta"], y24c["se_DUP_Meta"], y24c["p_DUP_Meta"], "meta", C_VERMILION),
+        ("FG12+MVP Meta (non-overlap)", y24c_fm[0], y24c_fm[1], y24c_fm[2], "meta", C_VERMILION),
         ("Frozen Shoulder (twin)", y24c["b_FrozenShoulder_FG"], y24c["se_FrozenShoulder_FG"], y24c["p_FrozenShoulder_FG"], "twin", C_ORANGE),
         ("Carpal Tunnel (neg ctrl)", y24c["b_CTS_FinnGenR12"], y24c["se_CTS_FinnGenR12"], y24c["p_CTS_FinnGenR12"], "ctrl", C_GREY),
         ("", None, None, None, "spacer", None),
         ("GLT8D2 Fib eQTL/sQTL (rs11553764, r2<0.01)", None, None, None, "header", None),
-        ("Riesmeijer 2024 (DD)", comm["b_DUP_Riesmeijer"], comm["se_DUP_Riesmeijer"], comm["p_DUP_Riesmeijer"], "cohort", C_BLUE),
+        ("Riesmeijer 2024 (incl. FG R6)", comm["b_DUP_Riesmeijer"], comm["se_DUP_Riesmeijer"], comm["p_DUP_Riesmeijer"], "cohort", C_BLUE),
         ("FinnGen R12 (DD)", comm["b_DUP_FinnGenR12"], comm["se_DUP_FinnGenR12"], comm["p_DUP_FinnGenR12"], "cohort", C_BLUE),
         ("MVP EUR (DD)", comm["b_DUP_MVP_EUR"], comm["se_DUP_MVP_EUR"], comm["p_DUP_MVP_EUR"], "cohort", C_BLUE),
-        ("3-Cohort Meta (DD)", comm["b_DUP_Meta"], comm["se_DUP_Meta"], comm["p_DUP_Meta"], "meta", C_BLUE),
+        ("FG12+MVP Meta (non-overlap)", comm_fm[0], comm_fm[1], comm_fm[2], "meta", C_BLUE),
         ("Frozen Shoulder (twin)", comm["b_FrozenShoulder_FG"], comm["se_FrozenShoulder_FG"], comm["p_FrozenShoulder_FG"], "twin", C_ORANGE),
         ("Carpal Tunnel (neg ctrl)", comm["b_CTS_FinnGenR12"], comm["se_CTS_FinnGenR12"], comm["p_CTS_FinnGenR12"], "ctrl", C_GREY),
         ("", None, None, None, "spacer", None),
@@ -109,13 +122,13 @@ def main() -> None:
     ax_a.spines["left"].set_visible(False)
     ax_a.set_xticks([-0.2, 0.0, 0.2, 0.4, 0.6, 0.8])
     ax_a.set_xlabel("Log-odds ratio (beta, 95% CI)")
-    ax_a.set_title("A. Independent GLT8D2 allelic series (joint p = 1.8e-10) & LUM R310C", loc="left", fontweight="bold", pad=8)
+    ax_a.set_title("A. Non-overlapping GLT8D2 allelic series (FG12+MVP joint p=1.5e-6) & LUM R310C", loc="left", fontweight="bold", pad=8)
 
-    # Sub-panel A2: Observed vs Height-Expected Dupuytren effect
+    # Sub-panel A2: Observed vs Height-Expected Dupuytren effect (non-overlapping FG12+MVP)
     labels_h = ["GLT8D2 Y24C\n(vs UKB Height)", "GLT8D2 Y24C\n(vs FG Height)", "LUM R310C\n(vs FG Height)"]
-    exp_vals = [0.00287, 0.00427, 0.01803]
-    obs_vals = [0.15844, 0.15844, 0.71979]
-    ratios = ["55.3x\n(resid p=5.1e-6)", "37.1x\n(resid p=6.2e-6)", "39.9x\n(resid p=2.2e-10)"]
+    exp_vals = [0.00306, 0.01009, 0.04262]
+    obs_vals = [0.1600, 0.1600, 0.7198]
+    ratios = ["52.4x\n(resid p=5.7e-5)", "15.9x\n(resid p=1.2e-4)", "16.9x\n(resid p=1.0e-9)"]
     x_h = np.arange(len(labels_h))
     w_h = 0.34
     ax_a2.bar(x_h - w_h / 2, exp_vals, width=w_h, color="#9CA3AF", label="Height-mediated expected")
@@ -127,7 +140,7 @@ def main() -> None:
     ax_a2.set_ylim(0, 0.98)
     ax_a2.set_ylabel("Dupuytren beta")
     ax_a2.legend(frameon=False, fontsize=7.3, loc="upper left")
-    ax_a2.set_title("Height-mediation kill test (Height -> DD IVW b = +0.164, p = 2.0e-9)", loc="left", fontsize=8.4, fontweight="bold", pad=4)
+    ax_a2.set_title("Height-mediation check (Height -> FG12 DD IVW b = +0.174, p = 1.6e-6)", loc="left", fontsize=8.4, fontweight="bold", pad=4)
 
     # =========================================================================
     # PANEL B: Y24C Proteome Specificity + TMD/SPPL3 Schematic (top-right)

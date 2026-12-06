@@ -1,4 +1,10 @@
-"""Reproduce all headline genetics, COJO, height-residual, proteomics, and scRNA-seq statistics.
+"""Reproduce all headline genetics, 2-SNP conditional sensitivity, height-residual, proteomics, and scRNA-seq statistics.
+
+Note on cohort independence: Riesmeijer 2024 (GCST90301252, n=11,320 cases) includes FinnGen R6.
+To avoid double-counting overlapping FinnGen participants, this script computes strictly
+non-overlapping fixed-effect meta-analyses:
+  - Primary non-overlapping pair A: FinnGen R12 (6,766) + MVP EUR (7,037) = 13,803 cases
+  - Secondary non-overlapping pair B: Riesmeijer 2024 (11,320) + MVP EUR (7,037) = 18,357 cases
 
 Run from the release root:
     uv run python scripts/reproduce_all.py
@@ -21,7 +27,8 @@ def ivw_fe(betas: list[float], ses: list[float]) -> tuple[float, float, float]:
     return b_meta, se_meta, p_meta
 
 
-def cojo_2snp(b1: float, se1: float, p1: float, b2: float, se2: float, p2: float, r: float) -> dict[str, float]:
+def conditional_2snp(b1: float, se1: float, p1: float, b2: float, se2: float, p2: float, r: float) -> dict[str, float]:
+    """Analytical 2-SNP conditional sensitivity approximation under assumed LD correlation r."""
     h1 = 2.0 * p1 * (1.0 - p1)
     h2 = 2.0 * p2 * (1.0 - p2)
     b1_c = (b1 - r * np.sqrt(h2 / h1) * b2) / (1.0 - r * r)
@@ -30,7 +37,6 @@ def cojo_2snp(b1: float, se1: float, p1: float, b2: float, se2: float, p2: float
     b2_c = (b2 - r * np.sqrt(h1 / h2) * b1) / (1.0 - r * r)
     se2_c = se2 / np.sqrt(1.0 - r * r)
     p2_c = float(2.0 * stats.norm.sf(abs(b2_c / se2_c)))
-    # Joint 2-df Wald chi2 under LD correlation r
     z = np.array([b1 / se1, b2 / se2])
     R = np.array([[1.0, r], [r, 1.0]])
     chi2_joint = float(z @ np.linalg.inv(R) @ z)
@@ -49,74 +55,90 @@ def main() -> None:
     cis = pd.read_csv(DATA / "slrp_pathway_cis_mr_summary.csv")
     sc = pd.read_csv(DATA / "gse173252_glt8d2_slrp_trajectory.csv").set_index("gene")
 
-    print("=" * 78)
-    print("1. THREE-COHORT DUPUYTREN META-ANALYSIS (Riesmeijer + FinnGen R12 + MVP EUR)")
-    print("=" * 78)
-    meta_cache = {}
+    print("=" * 84)
+    print("1. STRICTLY NON-OVERLAPPING DUPUYTREN META-ANALYSES (Riesmeijer incl. FG R6 separated)")
+    print("=" * 84)
+    fg_mvp_cache = {}
+    rm_mvp_cache = {}
     for var in ["12_104015054_T_C", "12_104021466_C_T", "12_91104254_G_A", "12_104015016_C_T", "12_103753429_A_G"]:
         row = al.loc[var]
-        bs, ses = [], []
-        for c in ["DUP_Riesmeijer", "DUP_FinnGenR12", "DUP_MVP_EUR"]:
+        bs_fm, ses_fm = [], []
+        for c in ["DUP_FinnGenR12", "DUP_MVP_EUR"]:
             if pd.notna(row[f"b_{c}"]) and pd.notna(row[f"se_{c}"]):
-                bs.append(float(row[f"b_{c}"]))
-                ses.append(float(row[f"se_{c}"]))
-        bm, sem, pm = ivw_fe(bs, ses)
-        meta_cache[var] = (bm, sem, pm)
-        fs_str = f"FS={row['b_FrozenShoulder_FG']:+.4f} (p={row['p_FrozenShoulder_FG']:.2e})" if pd.notna(row["b_FrozenShoulder_FG"]) else "FS=NA"
-        cts_str = f"CTS={row['b_CTS_FinnGenR12']:+.4f} (p={row['p_CTS_FinnGenR12']:.2e})" if pd.notna(row["b_CTS_FinnGenR12"]) else "CTS=NA"
-        print(f"{row['rsid']:12s} | {var:16s} | DUP_Meta b={bm:+.4f} (SE={sem:.4f}, OR={np.exp(bm):.3f}, p={pm:.2e}) | {fs_str} | {cts_str}")
+                bs_fm.append(float(row[f"b_{c}"]))
+                ses_fm.append(float(row[f"se_{c}"]))
+        bm_fm, sem_fm, pm_fm = ivw_fe(bs_fm, ses_fm)
+        fg_mvp_cache[var] = (bm_fm, sem_fm, pm_fm)
 
-    print("\n" + "=" * 78)
-    print("2. EXACT 2-SNP GCTA-COJO CONDITIONAL ANALYSIS (Y24C vs rs11553764)")
-    print("=" * 78)
-    b1, se1, _ = meta_cache["12_104015054_T_C"]
-    b2, se2, _ = meta_cache["12_104021466_C_T"]
-    p1_dup = float(np.mean([al.loc["12_104015054_T_C", f"eaf_DUP_{c}"] for c in ["Riesmeijer", "FinnGenR12", "MVP_EUR"]]))
-    p2_dup = float(np.mean([al.loc["12_104021466_C_T", f"eaf_DUP_{c}"] for c in ["Riesmeijer", "FinnGenR12", "MVP_EUR"]]))
+        bs_rm, ses_rm = [], []
+        for c in ["DUP_Riesmeijer", "DUP_MVP_EUR"]:
+            if pd.notna(row[f"b_{c}"]) and pd.notna(row[f"se_{c}"]):
+                bs_rm.append(float(row[f"b_{c}"]))
+                ses_rm.append(float(row[f"se_{c}"]))
+        rm_str = "NA"
+        if bs_rm:
+            bm_rm, sem_rm, pm_rm = ivw_fe(bs_rm, ses_rm)
+            rm_mvp_cache[var] = (bm_rm, sem_rm, pm_rm)
+            rm_str = f"b={bm_rm:+.4f} (SE={sem_rm:.4f}, p={pm_rm:.2e})"
+        print(
+            f"{row['rsid']:12s} | {var:16s} | FG12+MVP: b={bm_fm:+.4f} (SE={sem_fm:.4f}, OR={np.exp(bm_fm):.3f}, p={pm_fm:.2e}) "
+            f"| Ries+MVP: {rm_str}"
+        )
+
+    print("\n" + "=" * 84)
+    print("2. 2-SNP CONDITIONAL SENSITIVITY ANALYSIS (Y24C vs rs11553764; 1000G EUR r^2 < 0.01)")
+    print("=" * 84)
+    p1_dup = float(np.mean([al.loc["12_104015054_T_C", f"eaf_DUP_{c}"] for c in ["FinnGenR12", "MVP_EUR"]]))
+    p2_dup = float(np.mean([al.loc["12_104021466_C_T", f"eaf_DUP_{c}"] for c in ["FinnGenR12", "MVP_EUR"]]))
     r_max_dup = float(np.sqrt((p1_dup * (1.0 - p2_dup)) / (p2_dup * (1.0 - p1_dup))))
 
-    for label, r in [("Unconditional (r=0.00)", 0.0), ("1000G EUR ceiling (r=+0.10, r2=0.01)", 0.10), (f"Math ceiling D'=+1 (r={r_max_dup:+.3f})", r_max_dup)]:
-        res = cojo_2snp(b1, se1, p1_dup, b2, se2, p2_dup, r)
-        print(
-            f"DUP Meta | {label:38s} | Y24C|comm={res['b1_c']:+.4f} (p={res['p1_c']:.2e}) | "
-            f"comm|Y24C={res['b2_c']:+.4f} (p={res['p2_c']:.2e}) | p_joint={res['p_joint']:.2e}"
-        )
+    for pair_name, cache in [("FG12+MVP (non-overlapping, 13.8k)", fg_mvp_cache), ("Ries+MVP (non-overlapping, 18.4k)", rm_mvp_cache)]:
+        b1, se1, _ = cache["12_104015054_T_C"]
+        b2, se2, _ = cache["12_104021466_C_T"]
+        for label, r in [("r=0.00", 0.0), ("1000G ceiling r=+0.10 (r2=0.01)", 0.10), (f"Math ceiling D'=+1 (r={r_max_dup:+.3f})", r_max_dup)]:
+            res = conditional_2snp(b1, se1, p1_dup, b2, se2, p2_dup, r)
+            print(
+                f"{pair_name} | {label:32s} | Y24C|comm={res['b1_c']:+.4f} (p={res['p1_c']:.2e}) | "
+                f"comm|Y24C={res['b2_c']:+.4f} (p={res['p2_c']:.2e}) | p_joint={res['p_joint']:.2e}"
+            )
 
     omd1 = phe[(phe["variant"] == "12_104015054_T_C") & (phe["study_id"] == "UKB_PPP_EUR_OMD")].iloc[0]
     omd2 = phe[(phe["variant"] == "12_104021466_C_T") & (phe["study_id"] == "UKB_PPP_EUR_OMD")].iloc[0]
     r_max_omd = float(np.sqrt((omd1["eaf"] * (1.0 - omd2["eaf"])) / (omd2["eaf"] * (1.0 - omd1["eaf"]))))
-    for label, r in [("Unconditional (r=0.00)", 0.0), ("1000G EUR ceiling (r=+0.10, r2=0.01)", 0.10), (f"Math ceiling D'=+1 (r={r_max_omd:+.3f})", r_max_omd)]:
-        res = cojo_2snp(omd1["beta"], omd1["se"], omd1["eaf"], omd2["beta"], omd2["se"], omd2["eaf"], r)
+    for label, r in [("r=0.00", 0.0), ("1000G ceiling r=+0.10 (r2=0.01)", 0.10), (f"Math ceiling D'=+1 (r={r_max_omd:+.3f})", r_max_omd)]:
+        res = conditional_2snp(omd1["beta"], omd1["se"], omd1["eaf"], omd2["beta"], omd2["se"], omd2["eaf"], r)
         print(
-            f"UKB OMD  | {label:38s} | Y24C|comm={res['b1_c']:+.4f} (p={res['p1_c']:.2e}) | "
+            f"UKB-PPP OMD                       | {label:32s} | Y24C|comm={res['b1_c']:+.4f} (p={res['p1_c']:.2e}) | "
             f"comm|Y24C={res['b2_c']:+.4f} (p={res['p2_c']:.2e}) | p_joint={res['p_joint']:.2e}"
         )
 
-    print("\n" + "=" * 78)
-    print("3. HEIGHT & BMI MR + HEIGHT-ADJUSTED RESIDUAL KILL TEST")
-    print("=" * 78)
+    print("\n" + "=" * 84)
+    print("3. HEIGHT & BMI MR + HEIGHT-ADJUSTED RESIDUAL CHECK (NON-OVERLAPPING FG12+MVP)")
+    print("=" * 84)
     for exp, out in [
-        ("Height_Yengo2022", "DUP_3Cohort_Meta"),
+        ("Height_Yengo2022", "DUP_FinnGenR12"),
+        ("Height_Yengo2022", "DUP_MVP_EUR"),
         ("Height_Yengo2022", "CTS_FinnGenR12"),
         ("Height_Yengo2022", "FrozenShoulder_FG"),
         ("BMI_Huang2022", "DUP_Riesmeijer"),
         ("BMI_Huang2022", "DUP_MVP_EUR"),
         ("BMI_Huang2022", "CTS_FinnGenR12"),
     ]:
-        r = hmr[(hmr["exposure"] == exp) & (hmr["outcome"] == out)].iloc[0]
-        print(f"{exp:18s} -> {out:18s} | n={int(r['n_ivs']):4d} | b_IVW={r['b_ivw']:+.4f} (OR={r['or_ivw']:.3f}, p_RE={r['p_ivw_re']:.2e})")
+        sub = hmr[(hmr["exposure"] == exp) & (hmr["outcome"] == out)]
+        if len(sub):
+            r = sub.iloc[0]
+            print(f"{exp:18s} -> {out:18s} | n={int(r['n_ivs']):4d} | b_IVW={r['b_ivw']:+.4f} (OR={r['or_ivw']:.3f}, p_RE={r['p_ivw_re']:.2e})")
 
-    h_yengo = hmr[(hmr["exposure"] == "Height_Yengo2022") & (hmr["outcome"] == "DUP_3Cohort_Meta")].iloc[0]
     h_fg = hmr[(hmr["exposure"] == "Height_FG_R12") & (hmr["outcome"] == "DUP_FinnGenR12")].iloc[0]
+    h_yengo_fg = hmr[(hmr["exposure"] == "Height_Yengo2022") & (hmr["outcome"] == "DUP_FinnGenR12")].iloc[0]
 
     for vname, var, study_h, slope_row, slope_lbl in [
-        ("GLT8D2 Y24C", "12_104015054_T_C", "GCST90691864", h_yengo, "Yengo2022_Meta"),
-        ("GLT8D2 Y24C", "12_104015054_T_C", "FINNGEN_R12_HEIGHT_IRN", h_yengo, "Yengo2022_Meta"),
-        ("LUM R310C", "12_91104254_G_A", "FINNGEN_R12_HEIGHT_IRN", h_yengo, "Yengo2022_Meta"),
-        ("LUM R310C", "12_91104254_G_A", "FINNGEN_R12_HEIGHT_IRN", h_fg, "FG_Height_IRN"),
+        ("GLT8D2 Y24C", "12_104015054_T_C", "GCST90691864", h_yengo_fg, "Yengo2022->FG12"),
+        ("GLT8D2 Y24C", "12_104015054_T_C", "FINNGEN_R12_HEIGHT_IRN", h_fg, "FG_Height->FG12"),
+        ("LUM R310C", "12_91104254_G_A", "FINNGEN_R12_HEIGHT_IRN", h_fg, "FG_Height->FG12"),
     ]:
         hr = phe[(phe["variant"] == var) & (phe["study_id"] == study_h)].iloc[0]
-        b_dd, se_dd, _ = meta_cache[var]
+        b_dd, se_dd, _ = fg_mvp_cache[var]
         b_exp = hr["beta"] * slope_row["b_ivw"]
         se_exp = float(np.sqrt((hr["beta"] * slope_row["se_ivw_re"]) ** 2 + (slope_row["b_ivw"] * hr["se"]) ** 2))
         resid = b_dd - b_exp
@@ -124,25 +146,13 @@ def main() -> None:
         z_res = resid / se_resid
         p_res = float(2.0 * stats.norm.sf(abs(z_res)))
         print(
-            f"{vname:11s} vs {study_h:22s} ({slope_lbl:14s}) | exp={b_exp:+.5f}, obs={b_dd:+.4f} "
+            f"{vname:11s} vs {study_h:22s} ({slope_lbl:15s}) | exp={b_exp:+.5f}, obs={b_dd:+.4f} "
             f"({b_dd/b_exp:4.1f}x) | resid_Z={z_res:+.2f}, resid_p={p_res:.2e}"
         )
 
-    print("\n" + "=" * 78)
-    print("4. PATHWAY CIS-MR (TOP HITS & NULL CONTROLS) + GSE173252 SINGLE-CELL")
-    print("=" * 78)
-    for exp in [
-        "GLT8D2|eqtl|GTEx-v10|CL_0000057",
-        "GLT8D2|pqtl|UKB_PPP_EUR|UBERON_0001969",
-        "TPST2|eqtl|GTEx-v10|CL_0000057",
-        "SPPL3|eqtl|GTEx-v10|CL_0000057",
-        "CHST6|eqtl|GTEx-v10|CL_0000057",
-        "B3GNT7|pqtl|UKB_PPP_EUR|UBERON_0001969",
-    ]:
-        r = cis[cis["exposure"] == exp].iloc[0]
-        print(f"{exp:40s} | b_DUP_Meta={r['b_DUP_Meta']:+.4f} (p={r['p_DUP_Meta']:.2e}) | CTS p={r['p_CTS_FinnGenR12']:.3f}")
-
-    print("\nGSE173252 mesenchymal induction & DD_Myofib co-expression:")
+    print("\n" + "=" * 84)
+    print("4. GSE173252 MESENCHYMAL INDUCTION & DD_MYOFIB CO-EXPRESSION")
+    print("=" * 84)
     for g in ["GLT8D2", "GLT8D1", "TPST2", "SPPL3", "LUM", "OMD", "FMOD"]:
         r = sc.loc[g]
         co_str = f"coexpr OR={r['coexpr_or_ddmyo']:.2f}" if pd.notna(r["coexpr_or_ddmyo"]) else "-"
