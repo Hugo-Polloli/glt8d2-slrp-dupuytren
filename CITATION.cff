@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use these data or scripts, please cite this release."
+type: software
+title: "Candidate Pathway: GLT8D2 Intra-Golgi Loss-of-Function and Class II Keratan-Sulfate SLRP Maturation Across Corneal and Palmar Collagenous Stroma"
+authors:
+  - family-names: Polloli
+    given-names: Hugo
+    orcid: "https://orcid.org/0009-0001-5903-5991"
+date-released: "2026-12-06"
+version: "1.0.0"
+license: MIT
+repository-code: "https://github.com/Hugo-Polloli/glt8d2-slrp-dupuytren"
