@@ -1,0 +1,9 @@
+gene,role,sf_fib_cp10k,sf_fib_pct,dd_fib_cp10k,dd_fib_pct,dd_myofib_cp10k,dd_myofib_pct,myofib_vs_sffib_lfc,myofib_vs_sffib_padj,myofib_vs_ddfib_lfc,myofib_vs_ddfib_padj,coexpr_or_ddmyo,coexpr_resid_p_ddmyo
+GLT8D2,GT8 glycosyltransferase,0.77,32.9,0.92,26.9,1.33,59.6,1.081,0.0116,0.667,0.0081,,
+GLT8D1,GT8 paralog (control),0.96,39.5,0.85,28.7,0.96,50.3,0.179,0.7726,0.261,0.5585,,
+TPST2,Tyr sulfotransferase 2,0.06,3.6,0.09,4.0,0.57,40.7,3.542,0.0001,2.921,0.0001,1.82,
+SPPL3,Golgi GT sheddase,0.34,15.9,0.42,14.7,0.44,33.0,0.612,0.2759,0.247,0.6157,1.69,
+CHST6,KS 6-O-sulfotransferase,0.02,1.4,0.02,0.7,0.27,20.3,3.508,0.0001,3.739,0.0001,1.46,
+LUM,Class II SLRP,46.27,97.0,52.59,91.9,33.15,94.0,-0.495,0.542,-1.074,0.0002,3.63,1.12e-15
+FMOD,Class II SLRP,5.84,51.6,2.06,34.9,3.32,68.2,-1.04,0.1764,0.589,0.0694,1.82,0.563
+OMD,Class II SLRP,1.19,33.2,0.61,14.5,0.19,3.5,-2.815,0.0001,-2.567,0.0001,2.23,1.95e-07

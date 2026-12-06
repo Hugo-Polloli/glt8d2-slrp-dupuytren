@@ -1,0 +1,11 @@
+[project]
+name = "dupuytren-glt8d2-slrp"
+version = "0.1.0"
+description = "Reproducible genetics, proteomics, and single-cell analysis of the GLT8D2-Class II SLRP axis in Dupuytren's disease"
+requires-python = ">=3.11"
+dependencies = [
+    "matplotlib>=3.9",
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "scipy>=1.14",
+]
